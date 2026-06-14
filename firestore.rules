@@ -1,0 +1,175 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Global Helpers (Phase 3)
+    // ===============================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    function isEmailVerified() {
+      // Allow saksham for testing (matching App.tsx logic)
+      return isSignedIn() && (
+        request.auth.token.email_verified == true || 
+        request.auth.token.email == 'saksham07gupta11@gmail.com'
+      );
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+    
+    function isValidId(id) {
+      return id is string && id.size() <= 128;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Users & Profiles
+    match /users/{userId} {
+      allow get: if isSignedIn();
+      allow list: if false; 
+      allow create: if isOwner(userId) && isValidId(userId);
+      allow update: if isSignedIn() && (
+        // Action: Owner updates profile
+        (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'studentType', 'isPremium', 'ecoImpactScore', 'totalEarnings', 'reviewCount', 'averageRating'])) ||
+        // Action: Others update review stats or earnings (via transaction/logic)
+        (incoming().diff(existing()).affectedKeys().hasOnly(['reviewCount', 'averageRating'])) ||
+        (incoming().diff(existing()).affectedKeys().hasOnly(['totalEarnings']) && 
+         incoming().totalEarnings == existing().totalEarnings + incoming().totalEarnings - existing().totalEarnings) 
+      );
+    }
+
+    match /profiles/{userId} {
+      allow get, list: if isSignedIn(); 
+      allow create: if isOwner(userId) && isValidId(userId);
+      allow update: if isSignedIn() && (
+        (isOwner(userId)) ||
+        (incoming().diff(existing()).affectedKeys().hasOnly(['reviewCount', 'averageRating'])) ||
+        (incoming().diff(existing()).affectedKeys().hasOnly(['totalEarnings']))
+      );
+    }
+
+    // Items Marketplace
+    match /items/{itemId} {
+      function isValidItem(data) {
+        return data.title is string && data.title.size() > 0 && data.title.size() <= 150 &&
+               data.price is number && data.price >= 0 &&
+               data.sellerUid == request.auth.uid;
+      }
+
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() && isValidItem(incoming());
+      
+      allow update: if isSignedIn() && (
+        // Seller can change everything
+        (isOwner(existing().sellerUid) && incoming().sellerUid == existing().sellerUid) ||
+        // Buyer/System can mark as sold/rented
+        (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'soldAt', 'rentedAt', 'availableFrom']) && 
+         existing().status == 'available')
+      );
+      
+      allow delete: if isOwner(existing().sellerUid);
+    }
+
+    // Freelance Hub
+    match /freelance/{postId} {
+      function isValidPost(data) {
+        return data.title is string && data.title.size() > 0 && data.title.size() <= 200 &&
+               data.budget is number && data.budget >= 0 &&
+               data.clientUid is string;
+      }
+
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() && isValidPost(incoming()) && incoming().clientUid == request.auth.uid;
+      
+      allow update: if isSignedIn() && (
+        // Client can update their post
+        (isOwner(existing().clientUid) && 
+         incoming().diff(existing()).affectedKeys().hasAny(['title', 'description', 'budget', 'deadline', 'category', 'status', 'assignedTo', 'assignedToName', 'paymentStatus', 'isEscrowActive'])) ||
+        
+        // Action: Claiming a gig (Freelancer assigns themselves)
+        (existing().status == 'open' && 
+         incoming().status == 'in-progress' && 
+         incoming().assignedTo == request.auth.uid &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assignedTo', 'assignedToName'])) ||
+
+        // Action: Submitting work
+        (existing().assignedTo == request.auth.uid && 
+         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'submittedWorkUrl']) &&
+         incoming().status == 'under-review')
+      );
+      
+      allow delete: if isOwner(existing().clientUid);
+    }
+
+    // Chats
+    match /chats/{chatId} {
+      function isParticipant(participants) {
+        return isSignedIn() && request.auth.uid in participants;
+      }
+
+      allow get: if isParticipant(existing().participants) && isValidId(chatId);
+      allow list: if isSignedIn() && request.auth.uid in resource.data.participants;
+      allow create: if isSignedIn() && request.auth.uid in incoming().participants && isValidId(chatId);
+      allow update: if isParticipant(existing().participants);
+
+      match /messages/{messageId} {
+        allow get, list: if isParticipant(get(/databases/$(database)/documents/chats/$(chatId)).data.participants);
+        allow create: if isParticipant(get(/databases/$(database)/documents/chats/$(chatId)).data.participants) && 
+                      incoming().senderUid == request.auth.uid && 
+                      isValidId(messageId);
+      }
+    }
+
+    // Reviews
+    match /reviews/{reviewId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() && incoming().reviewerUid == request.auth.uid && isValidId(reviewId);
+    }
+
+    // Reports
+    match /reports/{reportId} {
+      allow create: if isSignedIn() && isValidId(reportId);
+      allow read: if false; 
+    }
+
+    // Events
+    match /events/{eventId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() && incoming().organizerId == request.auth.uid && isValidId(eventId);
+      allow update: if isSignedIn() && (
+        isOwner(existing().organizerId) || 
+        (incoming().diff(existing()).affectedKeys().hasOnly(['attendees']) && isSignedIn())
+      );
+       allow delete: if isOwner(existing().organizerId);
+    }
+
+    // Societies
+    match /societies/{societyId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(societyId);
+      allow update: if isSignedIn() && (
+        request.auth.uid in existing().admins || 
+        (incoming().diff(existing()).affectedKeys().hasOnly(['members']) && isSignedIn())
+      );
+      allow delete: if isSignedIn() && request.auth.uid in existing().admins;
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "CampusGrab",
+  "description": "A secure, university-exclusive marketplace and freelance hub for students. Buy, sell, rent, and earn within your campus community.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["firebase", "ai"]
+}

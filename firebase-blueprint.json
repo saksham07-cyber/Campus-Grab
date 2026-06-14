@@ -1,0 +1,142 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Student user profile",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "photoURL": { "type": "string" },
+        "studentType": { "type": "string", "enum": ["day-scholar", "hosteller"] },
+        "collegeId": { "type": "string" },
+        "isVerified": { "type": "boolean" },
+        "rating": { "type": "number" },
+        "ratingCount": { "type": "number" },
+        "ecoImpactScore": { "type": "number" },
+        "isPremium": { "type": "boolean" },
+        "totalEarnings": { "type": "number" },
+        "reviewCount": { "type": "number" },
+        "averageRating": { "type": "number" },
+        "blockchainId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName"]
+    },
+    "Item": {
+      "title": "Item",
+      "description": "Marketplace item for sale or rent",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "sellerUid": { "type": "string" },
+        "sellerName": { "type": "string" },
+        "sellerStudentType": { "type": "string", "enum": ["day-scholar", "hosteller"] },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "price": { "type": "number" },
+        "category": { "type": "string" },
+        "type": { "type": "string", "enum": ["sale", "rent"] },
+        "condition": { "type": "string", "enum": ["New", "Excellent", "Good", "Fair"] },
+        "isNegotiable": { "type": "boolean" },
+        "images": { "type": "array", "items": { "type": "string" } },
+        "status": { "type": "string", "enum": ["available", "sold", "rented"] },
+        "location": { "type": "string" },
+        "isBulk": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sellerUid", "title", "price", "type"]
+    },
+    "Chat": {
+      "title": "Chat",
+      "description": "Chat session between buyer and seller",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "participants": { "type": "array", "items": { "type": "string" } },
+        "itemId": { "type": "string" },
+        "lastMessage": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["participants", "itemId"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Individual chat message",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "senderUid": { "type": "string" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "text"]
+    },
+    "Profile": {
+      "title": "Profile",
+      "description": "Public student profile",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "studentType": { "type": "string", "enum": ["day-scholar", "hosteller"] },
+        "isVerified": { "type": "boolean" },
+        "isPremium": { "type": "boolean" },
+        "rating": { "type": "number" },
+        "ratingCount": { "type": "number" },
+        "ecoImpactScore": { "type": "number" },
+        "totalEarnings": { "type": "number" },
+        "reviewCount": { "type": "number" },
+        "averageRating": { "type": "number" }
+      },
+      "required": ["uid", "displayName"]
+    },
+
+    "FreelancePost": {
+      "title": "FreelancePost",
+      "description": "Freelancing service request",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "clientUid": { "type": "string" },
+        "clientName": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "budget": { "type": "number" },
+        "deadline": { "type": "string" },
+        "category": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "assigned", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      }
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": "User",
+      "description": "Private user data"
+    },
+    "/profiles/{uid}": {
+      "schema": "Profile",
+      "description": "Public user profiles"
+    },
+    "/items/{itemId}": {
+      "schema": "Item",
+      "description": "Marketplace items"
+    },
+    "/chats/{chatId}": {
+      "schema": "Chat",
+      "description": "Chat sessions"
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": "Message",
+      "description": "Chat messages"
+    },
+
+    "/freelance/{freelanceId}": {
+      "schema": "FreelancePost",
+      "description": "Freelance opportunities"
+    }
+  }
+}
